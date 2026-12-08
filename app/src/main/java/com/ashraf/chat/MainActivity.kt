@@ -27,7 +27,6 @@ class MainActivity : Activity() {
     private val muted = Color.LTGRAY
 
     private val ownerUid = "HDkmG2FSmMNuuUM7b3F1nFW7gjg2"
-
     private val databaseUrl =
         "https://ashraf-chat-6ccea-default-rtdb.europe-west1.firebasedatabase.app"
 
@@ -147,14 +146,10 @@ class MainActivity : Activity() {
         content.addView(text("سجّل دخولك للمتابعة", 15f, muted))
         gap(content, 25)
 
-        val email = field(
-            "البريد الإلكتروني",
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-        )
-        val password = field(
-            "كلمة المرور",
-            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        )
+        val email = field("البريد الإلكتروني",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        val password = field("كلمة المرور",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
 
         content.addView(email, LinearLayout.LayoutParams(-1, 58))
         gap(content)
@@ -255,11 +250,11 @@ class MainActivity : Activity() {
             auth?.createUserWithEmailAndPassword(mail, pass)
                 ?.addOnCompleteListener(this) { task ->
                     if (task.isSuccessful) {
-                        val profile = UserProfileChangeRequest.Builder()
-                            .setDisplayName(displayName)
-                            .build()
                         val user = auth?.currentUser
                         if (user != null) {
+                            val profile = UserProfileChangeRequest.Builder()
+                                .setDisplayName(displayName)
+                                .build()
                             user.updateProfile(profile).addOnCompleteListener {
                                 db().getReference("profiles/${user.uid}/displayName")
                                     .setValue(displayName)
@@ -310,17 +305,35 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(bg)
         }
+
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 18, 12, 12)
             setBackgroundColor(card)
         }
+
         header.addView(text("ASHRAF CHAT", 29f, gold))
-        header.addView(text("أهلاً بك في عالم أشرف شات ❤️", 17f, white))
-        header.addView(text("💎 رصيدك: 0 جوهرة", 17f, gold))
+        header.addView(text("أهلاً ${user.displayName ?: "بك"} في عالم أشرف شات ❤️", 17f, white))
+
+        val gemsText = text("💎 رصيدك: جارٍ التحميل...", 17f, gold)
+        header.addView(gemsText)
+
+        db().getReference("profiles/${user.uid}/gems")
+            .addListenerForSingleValueEvent(object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    val gems = snapshot.getValue(Long::class.java) ?: 0L
+                    gemsText.text = "💎 رصيدك: $gems جوهرة"
+                }
+
+                override fun onCancelled(error: DatabaseError) {
+                    gemsText.text = "💎 تعذر تحميل الرصيد"
+                }
+            })
+
         if (user.uid == ownerUid) {
             header.addView(text("👑 حساب المالك", 15f, gold))
         }
+
         root.addView(header)
 
         val scroll = ScrollView(this)
@@ -329,10 +342,20 @@ class MainActivity : Activity() {
             setPadding(12, 10, 12, 15)
         }
 
-        content.addView(text("🏠 الغرف الصوتية", 23f, gold))
+        content.addView(text("🏠 غرف أشرف شات", 23f, gold))
+
         content.addView(button("➕ إنشاء غرفة جديدة | 50,000 جوهرة") {
-            showPage("إنشاء غرفة جديدة", "إنشاء الغرفة يحتاج ربط نظام الجواهر بالخادم.")
+            showCreateRoom()
         })
+
+        content.addView(button("💬 غرفة الدردشة") {
+            showRoom("friends", "غرفة الدردشة")
+        })
+
+        content.addView(button("🎙️ المايكات والغرف الصوتية") {
+            showMicrophones()
+        })
+
         content.addView(room("friends", "🎤 غرفة الأصدقاء", "غرفة دردشة عامة"))
         content.addView(room("saharat", "🌙 سهرات أشرف", "دردشة وتعارف"))
         content.addView(room("music", "🎵 عالم الموسيقى", "دردشة وترفيه"))
@@ -341,21 +364,25 @@ class MainActivity : Activity() {
 
         content.addView(text("✨ خدمات التطبيق", 23f, gold))
         content.addView(button("👤 الملف الشخصي") { showAccount() })
+
         content.addView(button("💌 الرسائل والأصدقاء") {
             showPage("الرسائل والأصدقاء", "هنا ستظهر محادثاتك وأصدقاؤك.")
         })
+
         content.addView(button("🎁 الهدايا والجواهر") {
             showPage("الهدايا والجواهر", "هنا ستظهر الهدايا ورصيد الجواهر.")
         })
+
         content.addView(button("🏆 المستويات والترتيب") {
             showPage("المستويات والترتيب", "هنا ستظهر المستويات والمتصدرون.")
         })
+
         content.addView(button("🔔 الإشعارات") {
             showPage("الإشعارات", "هنا ستظهر إشعارات التطبيق.")
         })
+
         content.addView(button("⚙️ الإعدادات") { showSettings() })
 
-        // زر صفحة حول التطبيق
         content.addView(button("ℹ️ حول تطبيق أشرف شات") {
             showAbout()
         })
@@ -363,6 +390,7 @@ class MainActivity : Activity() {
         content.addView(button("🛡️ الدعم الفني - محادثة خاصة") {
             showSupportChat(user.uid, "الدعم الفني")
         })
+
         if (user.uid == ownerUid) {
             content.addView(button("📥 طلبات الدعم (للمالك)") {
                 showSupportInbox()
@@ -376,16 +404,93 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(card)
         }
-        navigation.addView(button("🏠 الرئيسية") { showHome() }, LinearLayout.LayoutParams(0, 58, 1f))
-        navigation.addView(button("💬 الرسائل") {
-            showPage("الرسائل", "ستظهر محادثاتك هنا.")
+
+        navigation.addView(button("🏠 الرئيسية") {
+            showHome()
         }, LinearLayout.LayoutParams(0, 58, 1f))
-        navigation.addView(button("👤 حسابي") { showAccount() }, LinearLayout.LayoutParams(0, 58, 1f))
+
+        navigation.addView(button("💬 الدردشة") {
+            showRoom("friends", "غرفة الدردشة")
+        }, LinearLayout.LayoutParams(0, 58, 1f))
+
+        navigation.addView(button("👤 حسابي") {
+            showAccount()
+        }, LinearLayout.LayoutParams(0, 58, 1f))
+
         root.addView(navigation)
         setContentView(root)
     }
 
-    // صفحة حول التطبيق - الإضافة الجديدة
+    private fun showCreateRoom() {
+        removeMessagesListener()
+        val user = auth?.currentUser
+        if (user == null) {
+            showLogin()
+            return
+        }
+
+        val root = rootLayout()
+        root.addView(text("➕ إنشاء غرفة جديدة", 25f, gold))
+        root.addView(text("تكلفة إنشاء الغرفة: 50,000 جوهرة", 18f, gold))
+
+        val nameField = field("اكتب اسم الغرفة", InputType.TYPE_CLASS_TEXT)
+        root.addView(nameField, LinearLayout.LayoutParams(-1, 58))
+
+        val descriptionField = field("وصف الغرفة", InputType.TYPE_CLASS_TEXT)
+        root.addView(descriptionField, LinearLayout.LayoutParams(-1, 58))
+
+        root.addView(button("💎 التحقق من رصيدي") {
+            db().getReference("profiles/${user.uid}/gems").get()
+                .addOnSuccessListener { snapshot ->
+                    val gems = snapshot.getValue(Long::class.java) ?: 0L
+                    if (gems < 50000L) {
+                        showMessage("رصيدك غير كافٍ. تحتاج 50,000 جوهرة.")
+                    } else {
+                        showMessage("رصيدك يكفي، لكن إنشاء الغرفة والخصم الآمن لم يتم تفعيله بعد.")
+                    }
+                }
+                .addOnFailureListener {
+                    showMessage("تعذر قراءة رصيدك.")
+                }
+        })
+
+        root.addView(text(
+            "إنشاء الغرف والخصم الفعلي يحتاجان إعداد حماية Firebase أولاً.",
+            14f,
+            muted
+        ))
+
+        root.addView(button("⬅️ رجوع") { showHome() })
+        setContentView(root)
+    }
+
+    private fun showMicrophones() {
+        removeMessagesListener()
+        val root = rootLayout()
+
+        root.addView(text("🎙️ المايكات والغرف الصوتية", 25f, gold))
+        root.addView(text("اختر المايك الذي تريد استخدامه", 17f, white))
+
+        for (number in 1..4) {
+            root.addView(button("🎤 المايك رقم $number") {
+                showMessage("سيتم تفعيل المايك عند ربط خدمة الصوت المباشر.")
+            })
+        }
+
+        root.addView(text(
+            "هذه واجهة المايكات حالياً. تشغيل الصوت الحقيقي يحتاج ربط خدمة محادثة صوتية.",
+            14f,
+            muted
+        ))
+
+        root.addView(button("💬 الانتقال إلى غرفة الدردشة") {
+            showRoom("friends", "غرفة الدردشة")
+        })
+
+        root.addView(button("⬅️ العودة للرئيسية") { showHome() })
+        setContentView(root)
+    }
+
     private fun showAbout() {
         removeMessagesListener()
 
@@ -406,13 +511,19 @@ class MainActivity : Activity() {
 
         val sections = listOf(
             "🌟 مرحباً بك في ASHRAF CHAT" to
-                "تطبيق أشرف شات هو مجتمع اجتماعي للتواصل والدردشة والترفيه، يجمع الأصدقاء في مكان واحد.",
+                "تطبيق أشرف شات مجتمع عربي للتواصل والدردشة والترفيه، يجمع الأصدقاء في مكان واحد.",
 
             "💬 المحادثات والتواصل" to
-                "محادثات خاصة، رسائل نصية، تواصل مع الأصدقاء، ودعم فني مباشر. ونعمل على تطوير الصور والملصقات والرسائل الصوتية.",
+                "يوفر التطبيق محادثات نصية داخل الغرف ومحادثة خاصة مع الدعم الفني. ونعمل على تطوير الرسائل الخاصة والصور والملصقات والرسائل الصوتية.",
 
-            "🏠 الغرف العامة" to
-                "غرفة الأصدقاء، سهرات أشرف، عالم الموسيقى، ملتقى الأصدقاء، وغرفة النجوم. الغرف الحالية تدعم الدردشة النصية، ونعمل على تطوير الغرف الصوتية.",
+            "🏠 غرف الدردشة" to
+                "يمكنك الدخول إلى غرفة الأصدقاء، سهرات أشرف، عالم الموسيقى، ملتقى الأصدقاء، وغرفة النجوم. الغرف الحالية تدعم الدردشة النصية المباشرة.",
+
+            "➕ إنشاء غرفة جديدة" to
+                "يمكن للمستخدم طلب إنشاء غرفة جديدة مقابل 50,000 جوهرة. سيتم تفعيل إنشاء الغرف والخصم بعد إعداد نظام الجواهر والحماية في قاعدة البيانات.",
+
+            "🎙️ المايكات والغرف الصوتية" to
+                "نعمل على إضافة المايكات والغرف الصوتية المباشرة حتى يتمكن الأصدقاء من التحدث بالصوت. واجهة المايكات موجودة حالياً، أما الصوت المباشر فيحتاج إلى ربط خدمة صوتية.",
 
             "🎁 الهدايا والجواهر" to
                 "🌹 الوردة: 10 جواهر\n❤️ القلب: 50 جوهرة\n💎 الألماسة: 100 جوهرة\n👑 التاج: 500 جوهرة\n🏆 الكأس: 1,000 جوهرة\n🚗 السيارة: 5,000 جوهرة.",
@@ -421,16 +532,13 @@ class MainActivity : Activity() {
                 "المكافأة المخطط لها للمستخدم العادي 300 جوهرة يومياً، وللمالك 100,000 جوهرة يومياً، مع استلام يدوي مرة واحدة يومياً. يحتاج النظام إلى تفعيل وربط آمن بقاعدة البيانات.",
 
             "🏅 المستويات والإنجازات" to
-                "نخطط لإضافة مستويات وألقاب وشارات وإنجازات وترتيب للمستخدمين حسب النشاط.",
+                "نعمل على إضافة مستويات وألقاب وشارات وإنجازات وترتيب للمستخدمين حسب النشاط.",
 
             "👤 الملف الشخصي" to
                 "يمكنك تعديل اسمك الظاهر واختيار صورة شخصية وحفظ بيانات ملفك الشخصي.",
 
             "🛡️ الإدارة والحماية" to
-                "المالك هو صاحب الصلاحيات الإدارية العليا. وتكون صلاحيات مشرفي الغرف محدودة بالغرف المخصصة لهم. نعمل على تطوير أدوات البلاغات والحماية والإدارة.",
-
-            "🎧 إضافات مستقبلية" to
-                "الغرف الصوتية المباشرة، المكالمات الصوتية، الصور والفيديوهات، الملصقات، الألعاب والمسابقات، الإشعارات المتطورة، والوضع الليلي.",
+                "المالك هو صاحب الصلاحيات الإدارية العليا، وتكون صلاحيات مشرفي الغرف محدودة بالغرف المخصصة لهم. نعمل على تطوير أدوات البلاغات والحماية والإدارة.",
 
             "🛠️ الدعم الفني" to
                 "يمكنك التواصل مع إدارة التطبيق من خلال محادثة الدعم الفني الخاصة وإرسال استفساراتك ومشكلاتك.",
@@ -465,10 +573,7 @@ class MainActivity : Activity() {
 
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(button("⬅️ العودة للرئيسية") {
-            showHome()
-        })
-
+        root.addView(button("⬅️ العودة للرئيسية") { showHome() })
         setContentView(root)
     }
 
@@ -496,6 +601,7 @@ class MainActivity : Activity() {
             setImageResource(android.R.drawable.ic_menu_camera)
             setPadding(12, 12, 12, 12)
         }
+
         profileImageView = avatar
         val avatarParams = LinearLayout.LayoutParams(170, 170)
         avatarParams.gravity = Gravity.CENTER
@@ -508,6 +614,7 @@ class MainActivity : Activity() {
 
         gap(content, 12)
         content.addView(text("الاسم الظاهر", 15f, muted))
+
         val nameField = field(
             "اكتب اسمك الظاهر",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
@@ -583,7 +690,7 @@ class MainActivity : Activity() {
         }
     }
 
-    @Deprecated("Deprecated", ReplaceWith("super.onActivityResult(requestCode, resultCode, data)"))
+    @Deprecated("Deprecated")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
 
@@ -591,8 +698,10 @@ class MainActivity : Activity() {
         val uri = data?.data ?: return
 
         try {
-            val input = contentResolver.openInputStream(uri)
-            val original = input?.use { BitmapFactory.decodeStream(it) }
+            val original = contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it)
+            }
+
             if (original == null) {
                 showMessage("لم أتمكن من قراءة الصورة. جرّب صورة أخرى.")
                 return
@@ -604,6 +713,7 @@ class MainActivity : Activity() {
                 maxSide.toFloat() / original.height,
                 1f
             )
+
             val resized = if (scale < 1f) {
                 Bitmap.createScaledBitmap(
                     original,
@@ -615,6 +725,7 @@ class MainActivity : Activity() {
 
             var quality = 75
             var bytes: ByteArray
+
             do {
                 val output = ByteArrayOutputStream()
                 resized.compress(Bitmap.CompressFormat.JPEG, quality, output)
@@ -666,12 +777,8 @@ class MainActivity : Activity() {
             return
         }
 
-        val updates = hashMapOf<String, Any>(
-            "displayName" to newName
-        )
-        selectedAvatarBase64?.let {
-            updates["avatarBase64"] = it
-        }
+        val updates = hashMapOf<String, Any>("displayName" to newName)
+        selectedAvatarBase64?.let { updates["avatarBase64"] = it }
 
         db().getReference("profiles/$uid").updateChildren(updates)
             .addOnSuccessListener {
@@ -684,7 +791,7 @@ class MainActivity : Activity() {
                         selectedAvatarBase64 = null
                         showMessage("تم حفظ الملف الشخصي بنجاح ❤️")
                     } else {
-                        showMessage("تم حفظ بيانات الملف، لكن تعذر تحديث اسم الحساب: ${task.exception?.localizedMessage}")
+                        showMessage("تم حفظ بيانات الملف، لكن تعذر تحديث اسم الحساب.")
                     }
                 }
             }
@@ -713,12 +820,15 @@ class MainActivity : Activity() {
             showLogin()
             return
         }
+
         showMessageScreen(
             title = roomName,
             subtitle = "💬 الدردشة النصية المباشرة",
             path = "rooms/$roomId/messages",
             backAction = { showHome() },
-            sendAction = { input -> sendMessageAtPath("rooms/$roomId/messages", input) }
+            sendAction = { input ->
+                sendMessageAtPath("rooms/$roomId/messages", input)
+            }
         )
     }
 
@@ -740,15 +850,14 @@ class MainActivity : Activity() {
             return
         }
 
-        val backAction: () -> Unit = {
-            if (isOwner) showSupportInbox() else showHome()
-        }
-
         showMessageScreen(
             title = "🛡️ الدعم الفني الخاص",
-            subtitle = if (isOwner) "محادثة مع: $targetName" else "هذه محادثتك الخاصة مع إدارة أشرف شات",
+            subtitle = if (isOwner) "محادثة مع: $targetName"
+                else "هذه محادثتك الخاصة مع إدارة أشرف شات",
             path = "support/$conversationUid/messages",
-            backAction = backAction,
+            backAction = {
+                if (isOwner) showSupportInbox() else showHome()
+            },
             sendAction = { input ->
                 sendMessageAtPath("support/$conversationUid/messages", input)
             }
@@ -770,6 +879,7 @@ class MainActivity : Activity() {
             setPadding(12, 12, 12, 8)
             setBackgroundColor(bg)
         }
+
         root.addView(text("ASHRAF CHAT", 25f, gold))
         root.addView(text(title, 22f, gold))
         root.addView(text(subtitle, 14f, muted))
@@ -779,6 +889,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(8, 8, 8, 8)
         }
+
         scroll.addView(messages)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
@@ -787,6 +898,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 8, 0, 8)
         }
+
         val input = EditText(this).apply {
             hint = "اكتب رسالتك هنا..."
             setHintTextColor(Color.LTGRAY)
@@ -798,51 +910,73 @@ class MainActivity : Activity() {
             maxLines = 3
             imeOptions = EditorInfo.IME_ACTION_SEND
         }
+
         composer.addView(input, LinearLayout.LayoutParams(0, 55, 1f))
         composer.addView(button("إرسال") { sendAction(input) })
+
         input.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEND) {
                 sendAction(input)
                 true
             } else false
         }
+
         root.addView(composer)
         root.addView(button("⬅️ رجوع") { backAction() })
         setContentView(root)
 
         messagesContainer = messages
         messagesScroll = scroll
+
         val ref = db().getReference(path)
         messagesRef = ref
 
         val listener = object : ChildEventListener {
             override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
-                val senderName = snapshot.child("senderName").getValue(String::class.java) ?: "عضو"
-                val messageText = snapshot.child("text").getValue(String::class.java) ?: return
-                val senderUid = snapshot.child("senderUid").getValue(String::class.java)
+                val senderName = snapshot.child("senderName")
+                    .getValue(String::class.java) ?: "عضو"
+                val messageText = snapshot.child("text")
+                    .getValue(String::class.java) ?: return
+                val senderUid = snapshot.child("senderUid")
+                    .getValue(String::class.java)
+
                 addMessageToScreen(senderName, messageText, senderUid == user.uid)
             }
+
             override fun onChildChanged(snapshot: DataSnapshot, previousChildName: String?) {}
             override fun onChildRemoved(snapshot: DataSnapshot) {}
             override fun onChildMoved(snapshot: DataSnapshot, previousChildName: String?) {}
+
             override fun onCancelled(error: DatabaseError) {
                 showMessage("تعذر تحميل الرسائل: ${error.message}")
             }
         }
+
         messagesListener = listener
-        ref.orderByChild("timestamp").limitToLast(100).addChildEventListener(listener)
+        ref.orderByChild("timestamp").limitToLast(100)
+            .addChildEventListener(listener)
     }
 
-    private fun addMessageToScreen(senderName: String, messageText: String, isMine: Boolean) {
+    private fun addMessageToScreen(
+        senderName: String,
+        messageText: String,
+        isMine: Boolean
+    ) {
         val container = messagesContainer ?: return
         val scroll = messagesScroll ?: return
+
         val messageBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(10, 8, 10, 8)
             setBackgroundColor(if (isMine) Color.rgb(55, 65, 85) else card)
         }
-        messageBox.addView(text(if (isMine) "أنت" else senderName, 13f, if (isMine) gold else Color.CYAN))
+
+        messageBox.addView(
+            text(if (isMine) "أنت" else senderName, 13f,
+                if (isMine) gold else Color.CYAN)
+        )
         messageBox.addView(text(messageText, 16f, white))
+
         val params = LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT)
         params.setMargins(0, 5, 0, 5)
         container.addView(messageBox, params)
@@ -855,6 +989,7 @@ class MainActivity : Activity() {
             showMessage("يجب تسجيل الدخول لإرسال الرسائل.")
             return
         }
+
         val messageText = input.text.toString().trim()
         if (messageText.isBlank()) {
             showMessage("اكتب رسالة أولاً.")
@@ -874,6 +1009,7 @@ class MainActivity : Activity() {
             "text" to messageText,
             "timestamp" to System.currentTimeMillis()
         )
+
         db().getReference(path).push().setValue(message)
             .addOnSuccessListener { input.text.clear() }
             .addOnFailureListener { error ->
@@ -893,41 +1029,53 @@ class MainActivity : Activity() {
         val root = rootLayout()
         root.addView(text("📥 طلبات الدعم الخاصة", 25f, gold))
         root.addView(text("اختر مستخدماً لفتح محادثته والرد عليه", 15f, muted))
+
         val scroll = ScrollView(this)
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
         scroll.addView(list)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(button("🔄 تحديث القائمة") { showSupportInbox() })
         root.addView(button("⬅️ العودة للرئيسية") { showHome() })
         setContentView(root)
 
-        db().getReference("support").addListenerForSingleValueEvent(object : ValueEventListener {
-            override fun onDataChange(snapshot: DataSnapshot) {
-                list.removeAllViews()
-                var found = false
-                for (conversation in snapshot.children) {
-                    val targetUid = conversation.key ?: continue
-                    val messages = conversation.child("messages")
-                    if (!messages.exists()) continue
-                    found = true
+        db().getReference("support")
+            .addListenerForSingleValueEvent(object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    list.removeAllViews()
+                    var found = false
 
-                    var latest: DataSnapshot? = null
-                    for (message in messages.children) latest = message
-                    val latestName = latest?.child("senderName")?.getValue(String::class.java) ?: "مستخدم"
-                    val preview = latest?.child("text")?.getValue(String::class.java) ?: "لا توجد رسالة"
+                    for (conversation in snapshot.children) {
+                        val targetUid = conversation.key ?: continue
+                        val messages = conversation.child("messages")
+                        if (!messages.exists()) continue
+                        found = true
 
-                    list.addView(button("👤 $latestName\n$preview") {
-                        showSupportChat(targetUid, latestName)
-                    })
-                    gap(list, 8)
+                        var latest: DataSnapshot? = null
+                        for (message in messages.children) latest = message
+
+                        val latestName = latest?.child("senderName")
+                            ?.getValue(String::class.java) ?: "مستخدم"
+                        val preview = latest?.child("text")
+                            ?.getValue(String::class.java) ?: "لا توجد رسالة"
+
+                        list.addView(button("👤 $latestName\n$preview") {
+                            showSupportChat(targetUid, latestName)
+                        })
+                        gap(list, 8)
+                    }
+
+                    if (!found) {
+                        list.addView(text("لا توجد طلبات دعم حتى الآن.", 17f, white))
+                    }
                 }
-                if (!found) list.addView(text("لا توجد طلبات دعم حتى الآن.", 17f, white))
-            }
 
-            override fun onCancelled(error: DatabaseError) {
-                showMessage("تعذر تحميل طلبات الدعم: ${error.message}")
-            }
-        })
+                override fun onCancelled(error: DatabaseError) {
+                    showMessage("تعذر تحميل طلبات الدعم: ${error.message}")
+                }
+            })
     }
 
     private fun showPage(title: String, message: String) {
@@ -945,18 +1093,21 @@ class MainActivity : Activity() {
         removeMessagesListener()
         val root = rootLayout()
         root.addView(text("⚙️ إعدادات التطبيق", 25f, gold))
+
         val vibration = CheckBox(this).apply {
             text = "تشغيل الاهتزاز"
             setTextColor(white)
             isChecked = true
         }
         root.addView(vibration)
+
         val sound = CheckBox(this).apply {
             text = "تشغيل الأصوات"
             setTextColor(white)
             isChecked = true
         }
         root.addView(sound)
+
         root.addView(button("👤 حسابي وتسجيل الخروج") { showAccount() })
         root.addView(button("⬅️ العودة للرئيسية") { showHome() })
         setContentView(root)

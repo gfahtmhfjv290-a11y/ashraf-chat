@@ -26,7 +26,6 @@ class MainActivity : Activity() {
     private val white = Color.WHITE
     private val muted = Color.LTGRAY
 
-    // UID الخاص بمالك التطبيق فقط
     private val ownerUid = "HDkmG2FSmMNuuUM7b3F1nFW7gjg2"
 
     private val databaseUrl =
@@ -38,7 +37,6 @@ class MainActivity : Activity() {
     private var messagesContainer: LinearLayout? = null
     private var messagesScroll: ScrollView? = null
 
-    // بيانات واجهة الملف الشخصي
     private var profileImageView: ImageView? = null
     private var selectedAvatarBase64: String? = null
     private var profileNameField: EditText? = null
@@ -356,6 +354,12 @@ class MainActivity : Activity() {
             showPage("الإشعارات", "هنا ستظهر إشعارات التطبيق.")
         })
         content.addView(button("⚙️ الإعدادات") { showSettings() })
+
+        // زر صفحة حول التطبيق
+        content.addView(button("ℹ️ حول تطبيق أشرف شات") {
+            showAbout()
+        })
+
         content.addView(button("🛡️ الدعم الفني - محادثة خاصة") {
             showSupportChat(user.uid, "الدعم الفني")
         })
@@ -381,7 +385,93 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
-    // صفحة الملف الشخصي: تعديل الاسم والصورة
+    // صفحة حول التطبيق - الإضافة الجديدة
+    private fun showAbout() {
+        removeMessagesListener()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+            setPadding(12, 12, 12, 8)
+        }
+
+        root.addView(text("ASHRAF CHAT", 27f, gold))
+        root.addView(text("ℹ️ حول تطبيق أشرف شات", 23f, gold))
+
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(8, 8, 8, 16)
+        }
+
+        val sections = listOf(
+            "🌟 مرحباً بك في ASHRAF CHAT" to
+                "تطبيق أشرف شات هو مجتمع اجتماعي للتواصل والدردشة والترفيه، يجمع الأصدقاء في مكان واحد.",
+
+            "💬 المحادثات والتواصل" to
+                "محادثات خاصة، رسائل نصية، تواصل مع الأصدقاء، ودعم فني مباشر. ونعمل على تطوير الصور والملصقات والرسائل الصوتية.",
+
+            "🏠 الغرف العامة" to
+                "غرفة الأصدقاء، سهرات أشرف، عالم الموسيقى، ملتقى الأصدقاء، وغرفة النجوم. الغرف الحالية تدعم الدردشة النصية، ونعمل على تطوير الغرف الصوتية.",
+
+            "🎁 الهدايا والجواهر" to
+                "🌹 الوردة: 10 جواهر\n❤️ القلب: 50 جوهرة\n💎 الألماسة: 100 جوهرة\n👑 التاج: 500 جوهرة\n🏆 الكأس: 1,000 جوهرة\n🚗 السيارة: 5,000 جوهرة.",
+
+            "💎 المكافآت اليومية" to
+                "المكافأة المخطط لها للمستخدم العادي 300 جوهرة يومياً، وللمالك 100,000 جوهرة يومياً، مع استلام يدوي مرة واحدة يومياً. يحتاج النظام إلى تفعيل وربط آمن بقاعدة البيانات.",
+
+            "🏅 المستويات والإنجازات" to
+                "نخطط لإضافة مستويات وألقاب وشارات وإنجازات وترتيب للمستخدمين حسب النشاط.",
+
+            "👤 الملف الشخصي" to
+                "يمكنك تعديل اسمك الظاهر واختيار صورة شخصية وحفظ بيانات ملفك الشخصي.",
+
+            "🛡️ الإدارة والحماية" to
+                "المالك هو صاحب الصلاحيات الإدارية العليا. وتكون صلاحيات مشرفي الغرف محدودة بالغرف المخصصة لهم. نعمل على تطوير أدوات البلاغات والحماية والإدارة.",
+
+            "🎧 إضافات مستقبلية" to
+                "الغرف الصوتية المباشرة، المكالمات الصوتية، الصور والفيديوهات، الملصقات، الألعاب والمسابقات، الإشعارات المتطورة، والوضع الليلي.",
+
+            "🛠️ الدعم الفني" to
+                "يمكنك التواصل مع إدارة التطبيق من خلال محادثة الدعم الفني الخاصة وإرسال استفساراتك ومشكلاتك.",
+
+            "❤️ رؤيتنا" to
+                "نسعى إلى بناء مجتمع عربي ممتع وآمن يجمع الأصدقاء ويوفر تجربة تواصل مميزة مع تطوير مستمر."
+        )
+
+        for ((heading, description) in sections) {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(10, 8, 10, 8)
+                setBackgroundColor(card)
+            }
+
+            box.addView(text(heading, 18f, gold))
+            box.addView(text(description, 15f, white).apply {
+                gravity = Gravity.START
+                textDirection = View.TEXT_DIRECTION_RTL
+            })
+
+            val params = LinearLayout.LayoutParams(-1, -2)
+            params.setMargins(0, 5, 0, 5)
+            content.addView(box, params)
+        }
+
+        content.addView(text(
+            "ASHRAF CHAT\nأصدقاء • تواصل • متعة • هدايا\n© جميع الحقوق محفوظة لـ ASHRAF CHAT",
+            15f,
+            gold
+        ))
+
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(button("⬅️ العودة للرئيسية") {
+            showHome()
+        })
+
+        setContentView(root)
+    }
+
     private fun showAccount() {
         removeMessagesListener()
         val user = auth?.currentUser
@@ -453,7 +543,6 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
 
-        // تحميل الاسم والصورة المحفوظين من قاعدة البيانات
         db().getReference("profiles/${user.uid}")
             .addListenerForSingleValueEvent(object : ValueEventListener {
                 override fun onDataChange(snapshot: DataSnapshot) {
@@ -494,7 +583,7 @@ class MainActivity : Activity() {
         }
     }
 
-    @Deprecated("Deprecated in Android API, kept compatible with the current Activity code")
+    @Deprecated("Deprecated", ReplaceWith("super.onActivityResult(requestCode, resultCode, data)"))
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
 
@@ -877,3 +966,4 @@ class MainActivity : Activity() {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 }
+

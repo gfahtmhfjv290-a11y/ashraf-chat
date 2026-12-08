@@ -3,11 +3,16 @@ package com.ashraf.chat
 import android.app.Activity
 import android.os.Bundle
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.*
 import android.text.InputType
+import android.content.Intent
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.UserProfileChangeRequest
@@ -32,6 +37,12 @@ class MainActivity : Activity() {
     private var messagesListener: ChildEventListener? = null
     private var messagesContainer: LinearLayout? = null
     private var messagesScroll: ScrollView? = null
+
+    // بيانات واجهة الملف الشخصي
+    private var profileImageView: ImageView? = null
+    private var selectedAvatarBase64: String? = null
+    private var profileNameField: EditText? = null
+    private val pickAvatarRequest = 2026
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -226,6 +237,10 @@ class MainActivity : Activity() {
                 name.error = "اكتب اسمك"
                 return@button
             }
+            if (displayName.length > 40) {
+                name.error = "الاسم يجب ألا يتجاوز 40 حرفاً"
+                return@button
+            }
             if (mail.isBlank()) {
                 email.error = "اكتب بريدك الإلكتروني"
                 return@button
@@ -248,6 +263,8 @@ class MainActivity : Activity() {
                         val user = auth?.currentUser
                         if (user != null) {
                             user.updateProfile(profile).addOnCompleteListener {
+                                db().getReference("profiles/${user.uid}/displayName")
+                                    .setValue(displayName)
                                 showMessage("تم إنشاء حسابك بنجاح ❤️")
                                 showHome()
                             }
@@ -325,9 +342,7 @@ class MainActivity : Activity() {
         content.addView(room("stars", "🌟 غرفة النجوم", "مكان للأصدقاء"))
 
         content.addView(text("✨ خدمات التطبيق", 23f, gold))
-        content.addView(button("👤 الملف الشخصي") {
-            showPage("الملف الشخصي", "هنا ستظهر صورتك واسمك ومستواك.")
-        })
+        content.addView(button("👤 الملف الشخصي") { showAccount() })
         content.addView(button("💌 الرسائل والأصدقاء") {
             showPage("الرسائل والأصدقاء", "هنا ستظهر محادثاتك وأصدقاؤك.")
         })
@@ -366,22 +381,227 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
+    // صفحة الملف الشخصي: تعديل الاسم والصورة
     private fun showAccount() {
         removeMessagesListener()
         val user = auth?.currentUser
+        if (user == null) {
+            showLogin()
+            return
+        }
+
+        selectedAvatarBase64 = null
         val root = rootLayout()
-        root.addView(text("👤 حسابي", 27f, gold))
-        root.addView(text(user?.displayName ?: "عضو في ASHRAF CHAT", 20f, white))
-        root.addView(text(user?.email ?: "", 16f, muted))
-        gap(root, 20)
-        root.addView(button("🚪 تسجيل الخروج") {
+        val scroll = ScrollView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+
+        content.addView(text("👤 الملف الشخصي", 27f, gold))
+
+        val avatar = ImageView(this).apply {
+            setBackgroundColor(card)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageResource(android.R.drawable.ic_menu_camera)
+            setPadding(12, 12, 12, 12)
+        }
+        profileImageView = avatar
+        val avatarParams = LinearLayout.LayoutParams(170, 170)
+        avatarParams.gravity = Gravity.CENTER
+        content.addView(avatar, avatarParams)
+
+        gap(content, 8)
+        content.addView(button("📷 اختيار صورة من الهاتف") {
+            openAvatarPicker()
+        })
+
+        gap(content, 12)
+        content.addView(text("الاسم الظاهر", 15f, muted))
+        val nameField = field(
+            "اكتب اسمك الظاهر",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+        )
+        nameField.setText(user.displayName ?: "")
+        profileNameField = nameField
+        content.addView(nameField, LinearLayout.LayoutParams(-1, 58))
+
+        gap(content, 8)
+        content.addView(text(user.email ?: "", 15f, muted))
+        gap(content, 16)
+
+        content.addView(button("💾 حفظ التعديلات") {
+            saveProfile(user.uid)
+        })
+
+        gap(content)
+        content.addView(button("🚪 تسجيل الخروج") {
             auth?.signOut()
+            selectedAvatarBase64 = null
             showMessage("تم تسجيل الخروج.")
             showLogin()
         })
-        gap(root)
-        root.addView(button("⬅️ العودة للرئيسية") { showHome() })
+
+        gap(content)
+        content.addView(button("⬅️ العودة للرئيسية") {
+            profileImageView = null
+            profileNameField = null
+            showHome()
+        })
+
+        scroll.addView(content)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+
+        // تحميل الاسم والصورة المحفوظين من قاعدة البيانات
+        db().getReference("profiles/${user.uid}")
+            .addListenerForSingleValueEvent(object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    if (auth?.currentUser?.uid != user.uid) return
+
+                    val savedName = snapshot.child("displayName")
+                        .getValue(String::class.java)
+                    if (!savedName.isNullOrBlank() && nameField.text.isNullOrBlank()) {
+                        nameField.setText(savedName)
+                    }
+
+                    val savedAvatar = snapshot.child("avatarBase64")
+                        .getValue(String::class.java)
+                    if (!savedAvatar.isNullOrBlank()) {
+                        selectedAvatarBase64 = savedAvatar
+                        showAvatar(savedAvatar)
+                    }
+                }
+
+                override fun onCancelled(error: DatabaseError) {
+                    showMessage("تعذر تحميل بيانات الملف الشخصي: ${error.message}")
+                }
+            })
+    }
+
+    private fun openAvatarPicker() {
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+            type = "image/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+        }
+        try {
+            startActivityForResult(
+                Intent.createChooser(intent, "اختر صورتك الشخصية"),
+                pickAvatarRequest
+            )
+        } catch (_: Exception) {
+            showMessage("تعذر فتح معرض الصور في هذا الهاتف.")
+        }
+    }
+
+    @Deprecated("Deprecated in Android API, kept compatible with the current Activity code")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+
+        if (requestCode != pickAvatarRequest || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+
+        try {
+            val input = contentResolver.openInputStream(uri)
+            val original = input?.use { BitmapFactory.decodeStream(it) }
+            if (original == null) {
+                showMessage("لم أتمكن من قراءة الصورة. جرّب صورة أخرى.")
+                return
+            }
+
+            val maxSide = 256
+            val scale = minOf(
+                maxSide.toFloat() / original.width,
+                maxSide.toFloat() / original.height,
+                1f
+            )
+            val resized = if (scale < 1f) {
+                Bitmap.createScaledBitmap(
+                    original,
+                    (original.width * scale).toInt().coerceAtLeast(1),
+                    (original.height * scale).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else original
+
+            var quality = 75
+            var bytes: ByteArray
+            do {
+                val output = ByteArrayOutputStream()
+                resized.compress(Bitmap.CompressFormat.JPEG, quality, output)
+                bytes = output.toByteArray()
+                quality -= 10
+            } while (bytes.size > 100 * 1024 && quality >= 25)
+
+            if (bytes.size > 100 * 1024) {
+                showMessage("الصورة كبيرة جداً. اختر صورة أصغر.")
+                return
+            }
+
+            selectedAvatarBase64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+            showAvatar(selectedAvatarBase64!!)
+            showMessage("تم اختيار الصورة. اضغط حفظ التعديلات لتثبيتها.")
+        } catch (error: Exception) {
+            showMessage("تعذر تجهيز الصورة: ${error.localizedMessage}")
+        }
+    }
+
+    private fun showAvatar(encoded: String) {
+        try {
+            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            if (bitmap != null) {
+                profileImageView?.setPadding(0, 0, 0, 0)
+                profileImageView?.setImageBitmap(bitmap)
+            }
+        } catch (_: Exception) {
+            showMessage("تعذر عرض الصورة المحفوظة.")
+        }
+    }
+
+    private fun saveProfile(uid: String) {
+        val user = auth?.currentUser
+        if (user == null || user.uid != uid) {
+            showMessage("انتهت جلسة الدخول. سجّل الدخول من جديد.")
+            showLogin()
+            return
+        }
+
+        val newName = profileNameField?.text?.toString()?.trim().orEmpty()
+        if (newName.isBlank()) {
+            profileNameField?.error = "اكتب الاسم الظاهر"
+            return
+        }
+        if (newName.length > 40) {
+            profileNameField?.error = "الاسم يجب ألا يتجاوز 40 حرفاً"
+            return
+        }
+
+        val updates = hashMapOf<String, Any>(
+            "displayName" to newName
+        )
+        selectedAvatarBase64?.let {
+            updates["avatarBase64"] = it
+        }
+
+        db().getReference("profiles/$uid").updateChildren(updates)
+            .addOnSuccessListener {
+                val profile = UserProfileChangeRequest.Builder()
+                    .setDisplayName(newName)
+                    .build()
+
+                user.updateProfile(profile).addOnCompleteListener { task ->
+                    if (task.isSuccessful) {
+                        selectedAvatarBase64 = null
+                        showMessage("تم حفظ الملف الشخصي بنجاح ❤️")
+                    } else {
+                        showMessage("تم حفظ بيانات الملف، لكن تعذر تحديث اسم الحساب: ${task.exception?.localizedMessage}")
+                    }
+                }
+            }
+            .addOnFailureListener { error ->
+                showMessage("تعذر حفظ التعديلات: ${error.message}")
+            }
     }
 
     private fun room(roomId: String, name: String, description: String): View {
